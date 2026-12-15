@@ -7,7 +7,7 @@ class Database {
     private static $instance = null;
     private $conn;
 
-    private $serverName = "localhost\SQLEXPRESS";
+    private $serverName = "localhost";
     private $database = "lootverse";
     private $username = "shop_admin";
     private $password = "Adm1n!Str0ng#2026";

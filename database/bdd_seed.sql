@@ -90,15 +90,15 @@ BEGIN TRY
     /* ---------- 5. Produits ---------- */
     /* created_at : dates volontairement différentes pour tester un tri « nouveautés » */
     SET IDENTITY_INSERT dbo.[product] ON;
-    INSERT INTO dbo.[product] ([id_product], [name], [desc_], [note], [prix], [quantity], [is_active], [created_at]) VALUES
-        (1, N'Suite Bureautique Pro 2026',    N'Traitement de texte, tableur et présentation.',        4.5,  89.90, 120, 1, '20260105 09:00:00'),
-        (2, N'Antivirus Total Security',      N'Protection temps réel, 3 postes, 1 an.',               4.0,  39.99, 300, 1, '20260110 09:00:00'),
-        (3, N'IDE CodeStudio Enterprise',     N'Environnement de développement complet.',              4.8, 199.00,  45, 1, '20260201 09:00:00'),
-        (4, N'Gestionnaire de mots de passe', N'Coffre-fort chiffré, synchronisation multi-appareils.', 4.7,  24.50, 500, 1, '20260215 09:00:00'),
-        (5, N'Retouche Photo Studio',         N'Édition d''images et création graphique.',            4.2,  59.00,  80, 1, '20260301 09:00:00'),
-        (6, N'Suite Comptabilité PME',        N'Comptabilité, facturation et déclarations.',           3.9, 349.00,  25, 1, '20260401 09:00:00'),
-        (7, N'VPN Protect 1 an',              N'Navigation chiffrée, 5 appareils.',                    4.1,  29.99, 999, 1, '20260501 09:00:00'),
-        (8, N'Sauvegarde Cloud 500 Go',       N'Sauvegarde automatique et restauration.',              4.3,  49.00,   0, 0, '20260601 09:00:00');
+    INSERT INTO dbo.[product] ([id_product], [name], [desc_], [note], [prix], [quantity], [is_active], [created_at], [image_url]) VALUES
+        (1, N'Suite Bureautique Pro 2026',    N'Traitement de texte, tableur et présentation.',        4.5,  89.90, 120, 1, '20260105 09:00:00', 'mug-dragon.jpg'),
+        (2, N'Antivirus Total Security',      N'Protection temps réel, 3 postes, 1 an.',               4.0,  39.99, 300, 1, '20260110 09:00:00', 'figurine-cyberpunk.jpg'),
+        (3, N'IDE CodeStudio Enterprise',     N'Environnement de développement complet.',              4.8, 199.00,  45, 1, '20260201 09:00:00', 'poster-neon.jpg'),
+        (4, N'Gestionnaire de mots de passe', N'Coffre-fort chiffré, synchronisation multi-appareils.', 4.7,  24.50, 500, 1, '20260215 09:00:00', 'porte-cles-epee.jpg'),
+        (5, N'Retouche Photo Studio',         N'Édition d''images et création graphique.',            4.2,  59.00,  80, 1, '20260301 09:00:00', 'poster-cosmos.jpg'),
+        (6, N'Suite Comptabilité PME',        N'Comptabilité, facturation et déclarations.',           3.9, 349.00,  25, 1, '20260401 09:00:00', 'mug-lune.jpg'),
+        (7, N'VPN Protect 1 an',              N'Navigation chiffrée, 5 appareils.',                    4.1,  29.99, 999, 1, '20260501 09:00:00', 'figurine-guerrier.jpg'),
+        (8, N'Sauvegarde Cloud 500 Go',       N'Sauvegarde automatique et restauration.',              4.3,  49.00,   0, 0, '20260601 09:00:00', 'tote-bag.jpg');
     SET IDENTITY_INSERT dbo.[product] OFF;
 
     /* ---------- 6. Licences ---------- */

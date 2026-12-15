@@ -19,7 +19,7 @@ require_once __DIR__ . '/../includes/header.php';
 
 <div class="product-detail">
     <div class="detail-image">
-        <img src="assets/img/produits/<?= htmlspecialchars($produit['image_url'] ?: 'placeholder.png') ?>" alt="<?= htmlspecialchars($produit['name']) ?>">
+        <img src="<?= htmlspecialchars($produit['image_url']) ?>" alt="<?= htmlspecialchars($produit['name']) ?>">
     </div>
     <div class="detail-info">
         <?php foreach ($produit['liscences'] as $lic): ?>

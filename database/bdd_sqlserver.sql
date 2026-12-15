@@ -123,6 +123,7 @@ CREATE TABLE dbo.[product] (
    [quantity]   INT           NOT NULL CONSTRAINT [DF_product_quantity] DEFAULT (0),
    [is_active]  BIT           NOT NULL CONSTRAINT [DF_product_is_active] DEFAULT (1),
    [created_at] DATETIME2(0)  NOT NULL CONSTRAINT [DF_product_created_at] DEFAULT (SYSDATETIME()),
+   [image_url]  VARCHAR(255)  NOT NULL,
    CONSTRAINT [PK_product] PRIMARY KEY ([id_product]),
    CONSTRAINT [CK_product_prix]     CHECK ([prix] >= 0),
    CONSTRAINT [CK_product_note]     CHECK ([note] IS NULL OR ([note] >= 0 AND [note] <= 5)),

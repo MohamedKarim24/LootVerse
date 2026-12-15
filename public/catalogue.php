@@ -22,7 +22,7 @@ $sellers   = $sellerModel->getAll();
     <div class="filters">
         <a href="catalogue.php" class="filter-btn <?= !$idLiscence ? 'active' : '' ?>">Toutes les licences</a>
         <?php foreach ($liscences as $lic): ?>
-            <a href="catalogue.php?liscence=<?= $lic['id_liscence'] ?>" class="filter-btn <?= $idLiscence === (int)$lic['id_liscence'] ? 'active' : '' ?>">
+            <a href="catalogue.php?liscence=<?= $lic['id_lisence'] ?>" class="filter-btn <?= $idLiscence === (int)$lic['id_lisence'] ? 'active' : '' ?>">
                 <?= htmlspecialchars($lic['name']) ?>
             </a>
         <?php endforeach; ?>
@@ -37,7 +37,7 @@ $sellers   = $sellerModel->getAll();
             <article class="product-card">
                 <div class="product-img-box">
                     <span class="tag-limited">★ <?= number_format($produit['note'], 1) ?>/5</span>
-                    <img src="assets/img/produits/<?= htmlspecialchars($produit['image_url'] ?: 'placeholder.png') ?>" alt="<?= htmlspecialchars($produit['name']) ?>">
+                    <img src="<?= htmlspecialchars($produit['image_url']) ?>" alt="<?= htmlspecialchars($produit['name']) ?>">
                 </div>
                 <div class="product-info">
                     <?php foreach ($produit['liscences'] as $lic): ?>
