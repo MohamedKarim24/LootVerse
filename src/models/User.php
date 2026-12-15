@@ -10,16 +10,13 @@ class User {
 
     public function register($lastName, $firstName, $email, $password, $idRole = 2) {
         $hash = password_hash($password, PASSWORD_BCRYPT);
-        $sql = "INSERT INTO user_ (last_name, first_name, email, mdp, id_role) 
-                VALUES (:last_name, :first_name, :email, :mdp, :id_role)";
-        $stmt = $this->db->prepare($sql);
-        return $stmt->execute([
-            ':last_name'  => $lastName,
-            ':first_name' => $firstName,
-            ':email'      => $email,
-            ':mdp'        => $hash,
-            ':id_role'    => $idRole
-        ]);
+        $stmt = $this->db->prepare(
+            "DECLARE @id INT;
+             EXEC dbo.sp_inscrire_utilisateur ?, ?, ?, ?, ?, @id OUTPUT;
+             SELECT @id;"
+        );
+        $stmt->execute([$lastName, $firstName, $email, $hash, $idRole]);
+        return (int)$stmt->fetchColumn() > 0;
     }
 
     public function login($email, $password) {
@@ -47,5 +44,23 @@ class User {
     public function updateRole($idUser, $idRole) {
         $stmt = $this->db->prepare("UPDATE user_ SET id_role = :id_role WHERE id_user = :id_user");
         return $stmt->execute([':id_role' => $idRole, ':id_user' => $idUser]);
+    }
+
+    public function delete($idUser) {
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM orders WHERE id_user = :id");
+        $stmt->execute([':id' => $idUser]);
+        if ((int)$stmt->fetchColumn() > 0) {
+            throw new RuntimeException("Impossible de supprimer : cet utilisateur a des commandes.");
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare("DELETE FROM review WHERE id_user = :id")->execute([':id' => $idUser]);
+            $this->db->prepare("DELETE FROM user_ WHERE id_user = :id")->execute([':id' => $idUser]);
+            $this->db->commit();
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return true;
     }
 }

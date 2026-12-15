@@ -8,73 +8,77 @@ class UserProduct {
         $this->db = Database::getInstance();
     }
 
-    // Ajouter un produit au panier en BDD (payer = 0)
-    public function addToCart($idUser, $idProduct, $quantite = 1) {
-        $check = $this->db->prepare("SELECT * FROM user_product WHERE id_user = :uid AND id_product = :pid AND payer = 0");
-        $check->execute([':uid' => $idUser, ':pid' => $idProduct]);
-        $existing = $check->fetch();
-
-        if ($existing) {
-            $stmt = $this->db->prepare("UPDATE user_product SET quantite = quantite + :qte, date_ = GETDATE() WHERE id_user = :uid AND id_product = :pid AND payer = 0");
-            return $stmt->execute([':qte' => $quantite, ':uid' => $idUser, ':pid' => $idProduct]);
-        } else {
-            $stmt = $this->db->prepare("INSERT INTO user_product (id_product, id_user, date_, payer, quantite) VALUES (:pid, :uid, GETDATE(), 0, :qte)");
-            return $stmt->execute([':pid' => $idProduct, ':uid' => $idUser, ':qte' => $quantite]);
-        }
+    /* Le panier = la commande 'pending' du client */
+    private function getPendingOrderId($idUser) {
+        $stmt = $this->db->prepare(
+            "SELECT TOP 1 id_order FROM orders
+             WHERE id_user = :uid AND status = 'pending'
+             ORDER BY id_order DESC"
+        );
+        $stmt->execute([':uid' => $idUser]);
+        $id = $stmt->fetchColumn();
+        return $id ? (int)$id : null;
     }
 
-    // Récupérer les articles du panier (payer = 0)
+    // Ajouter un produit au panier en BDD (procédure stockée)
+    public function addToCart($idUser, $idProduct, $quantite = 1) {
+        $stmt = $this->db->prepare("EXEC dbo.sp_ajouter_panier ?, ?, ?");
+        return $stmt->execute([$idUser, $idProduct, $quantite]);
+    }
+
+    // Récupérer les articles du panier
     public function getCart($idUser) {
-        $sql = "SELECT up.*, p.name, p.prix, p.image_url, p.quantity AS stock_dispo 
-                FROM user_product up 
-                INNER JOIN product p ON up.id_product = p.id_product 
-                WHERE up.id_user = :uid AND up.payer = 0";
+        $sql = "SELECT oi.id_product, oi.quantity AS quantite, oi.unit_price AS prix,
+                       p.name, p.image_url, p.quantity AS stock_dispo, o.id_order
+                FROM orders o
+                INNER JOIN order_item oi ON oi.id_order = o.id_order
+                INNER JOIN product p ON p.id_product = oi.id_product
+                WHERE o.id_user = :uid AND o.status = 'pending'
+                ORDER BY oi.id_order_item";
         $stmt = $this->db->prepare($sql);
         $stmt->execute([':uid' => $idUser]);
         return $stmt->fetchAll();
     }
 
     public function countCartItems($idUser) {
-        $stmt = $this->db->prepare("SELECT COALESCE(SUM(quantite), 0) FROM user_product WHERE id_user = :uid AND payer = 0");
+        $sql = "SELECT COALESCE(SUM(oi.quantity), 0)
+                FROM orders o
+                INNER JOIN order_item oi ON oi.id_order = o.id_order
+                WHERE o.id_user = :uid AND o.status = 'pending'";
+        $stmt = $this->db->prepare($sql);
         $stmt->execute([':uid' => $idUser]);
         return (int)$stmt->fetchColumn();
     }
 
     public function removeFromCart($idUser, $idProduct) {
-        $stmt = $this->db->prepare("DELETE FROM user_product WHERE id_user = :uid AND id_product = :pid AND payer = 0");
-        return $stmt->execute([':uid' => $idUser, ':pid' => $idProduct]);
+        $stmt = $this->db->prepare("EXEC dbo.sp_retirer_panier ?, ?");
+        return $stmt->execute([$idUser, $idProduct]);
     }
 
-    // Valider le paiement : passer payer = 1 et décrémenter product.quantity
+    // Valider le paiement : passer la commande en 'paid' (procédure stockée)
     public function checkout($idUser) {
-        $cartItems = $this->getCart($idUser);
-        if (empty($cartItems)) return false;
-
-        $this->db->beginTransaction();
-        try {
-            $stmtStock = $this->db->prepare("UPDATE product SET quantity = quantity - :qte WHERE id_product = :pid AND quantity >= :qte");
-            foreach ($cartItems as $item) {
-                $stmtStock->execute([':qte' => $item['quantite'], ':pid' => $item['id_product']]);
-            }
-
-            $stmtPay = $this->db->prepare("UPDATE user_product SET payer = 1, date_ = GETDATE() WHERE id_user = :uid AND payer = 0");
-            $stmtPay->execute([':uid' => $idUser]);
-
-            $this->db->commit();
-            return true;
-        } catch (Exception $e) {
-            $this->db->rollBack();
-            throw $e;
+        $idOrder = $this->getPendingOrderId($idUser);
+        if ($idOrder === null) {
+            return false;
         }
+
+        $ref = 'PAY-' . date('YmdHis');
+        $stmt = $this->db->prepare("EXEC dbo.sp_payer_commande ?, ?");
+        $stmt->execute([$idOrder, $ref]);
+        return true;
     }
 
-    // Historique des achats (payer = 1)
+    // Historique des achats (commandes payées)
     public function getPurchaseHistory($idUser) {
-        $sql = "SELECT up.*, p.name, p.prix, p.image_url 
-                FROM user_product up 
-                INNER JOIN product p ON up.id_product = p.id_product 
-                WHERE up.id_user = :uid AND up.payer = 1 
-                ORDER BY up.date_ DESC";
+        $sql = "SELECT oi.id_product, oi.quantity AS quantite, oi.unit_price AS prix,
+                       p.name, p.image_url,
+                       CONVERT(VARCHAR(10), o.order_date, 103) AS date_,
+                       o.id_order, o.total
+                FROM orders o
+                INNER JOIN order_item oi ON oi.id_order = o.id_order
+                INNER JOIN product p ON p.id_product = oi.id_product
+                WHERE o.id_user = :uid AND o.status = 'paid'
+                ORDER BY o.order_date DESC, oi.id_order_item";
         $stmt = $this->db->prepare($sql);
         $stmt->execute([':uid' => $idUser]);
         return $stmt->fetchAll();

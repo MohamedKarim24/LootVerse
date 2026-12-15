@@ -26,7 +26,7 @@ require_once __DIR__ . '/../includes/header.php';
             <span class="license-pill"><?= htmlspecialchars($lic['name']) ?></span>
         <?php endforeach; ?>
         <h1><?= htmlspecialchars($produit['name']) ?></h1>
-        <p class="detail-note">Note moyenne : ★ <?= number_format($produit['note'], 1) ?> / 5 (<?= count($reviews) ?> avis)</p>
+        <p class="detail-note">Note moyenne : ★ <?= number_format($produit['note'] ?? 0, 1) ?> / 5 (<?= count($reviews) ?> avis)</p>
         <p class="detail-price"><?= number_format($produit['prix'], 2, ',', ' ') ?> €</p>
         <p class="detail-desc"><?= nl2br(htmlspecialchars($produit['desc_'])) ?></p>
         
@@ -69,7 +69,8 @@ require_once __DIR__ . '/../includes/header.php';
         <?php foreach ($reviews as $rev): ?>
             <div class="review-item">
                 <strong><?= htmlspecialchars($rev['first_name'] . ' ' . $rev['last_name']) ?></strong> : 
-                <span><?= str_repeat('★', $rev['value_']) . str_repeat('☆', 5 - $rev['value_']) ?></span>
+                <?php $noteAvis = max(0, min(5, (int)round((float)$rev['value_']))); ?>
+                <span><?= str_repeat('★', $noteAvis) . str_repeat('☆', 5 - $noteAvis) ?></span>
             </div>
         <?php endforeach; ?>
     </div>

@@ -13,6 +13,21 @@ class Product
 
     public function getAll(?int $idLisence = null, ?int $idSeller = null, ?string $search = null, ?string $type = null): array
     {
+        /* Filtre licence seul -> procédure stockée (curseur) */
+        if ($idLisence !== null && $idSeller === null && $search === null && $type === null) {
+            $stmt = $this->db->prepare("EXEC dbo.sp_produits_par_liscence ?");
+            $stmt->execute([$idLisence]);
+            $products = $stmt->fetchAll();
+
+            foreach ($products as &$product) {
+                $product['liscences'] = $this->getProductLisences((int)$product['id_product']);
+                $product['image_url'] = $this->resolveImagePath($product['image_url'] ?? null);
+            }
+            unset($product);
+
+            return $products;
+        }
+
         $sql = "SELECT DISTINCT p.[id_product], p.[name], p.[desc_],
                 p.[note], p.[prix], p.[quantity], p.[image_url]
                 FROM dbo.[product] p";
@@ -135,71 +150,124 @@ class Product
         ?string $image = null
     ): int
     {
+        $imageName = $image ? basename($image) : null;
+
+        if ($imageName !== null) {
+            $baseDir = __DIR__ . '/../../public/assets/images/produits/';
+            if (!is_file($baseDir . $imageName)) {
+                throw new RuntimeException("Image introuvable : $imageName");
+            }
+        }
+
+        $stmt = $this->db->prepare(
+            "DECLARE @id INT;
+             EXEC dbo.sp_ajouter_produit
+                @name = ?, @prix = ?, @quantity = ?, @desc_ = ?,
+                @id_seller = ?, @id_lisence = ?, @image_url = ?,
+                @id_product = @id OUTPUT;
+             SELECT @id;"
+        );
+        $stmt->execute([
+            $name,
+            $prix,
+            $quantity,
+            $desc,
+            $sellerIds ? (int)$sellerIds[0] : null,
+            $lisenceIds ? (int)$lisenceIds[0] : null,
+            $imageName
+        ]);
+
+        $nextId = (int)$stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        if ($nextId <= 0) {
+            throw new RuntimeException(
+                "Impossible de récupérer l'identifiant du produit."
+            );
+        }
+
+        /* la procédure a déjà lié le premier vendeur et la première licence */
+        $stmtL = $this->db->prepare(
+            "INSERT INTO dbo.[product_liscence] ([id_product], [id_lisence]) VALUES (?, ?)"
+        );
+        foreach (array_slice($lisenceIds, 1) as $lid) {
+            $stmtL->execute([$nextId, (int)$lid]);
+        }
+
+        $stmtS = $this->db->prepare(
+            "INSERT INTO dbo.[product_seller] ([id_seller], [id_product]) VALUES (?, ?)"
+        );
+        foreach (array_slice($sellerIds, 1) as $sid) {
+            $stmtS->execute([(int)$sid, $nextId]);
+        }
+
+        return $nextId;
+    }
+
+    public function update(
+        int $id,
+        string $name,
+        ?string $desc,
+        float $prix,
+        int $quantity,
+        array $lisenceIds = [],
+        array $sellerIds = [],
+        ?string $image = null
+    ): bool {
+        $imageName = $image ? basename($image) : null;
+
         $this->db->beginTransaction();
-
         try {
-            $sql = "INSERT INTO dbo.[product]
-                    ([name], [desc_], [note], [prix],
-                     [quantity], [image_url])
-                    VALUES
-                    (:name, :desc, NULL, :prix, :qty, :image)";
-
-            $stmt = $this->db->prepare($sql);
-
-            $stmt->execute([
-                ':name'  => $name,
-                ':desc'  => $desc,
-                ':prix'  => $prix,
-                ':qty'   => $quantity,
-                ':image' => $image ? basename($image) : null
-            ]);
-
-            $nextId = (int)$this->db->lastInsertId();
-
-            if ($nextId <= 0) {
-                throw new RuntimeException(
-                    "Impossible de récupérer l'identifiant du produit."
-                );
+            if ($imageName !== null) {
+                $this->db->prepare(
+                    "UPDATE dbo.[product] SET [name]=?, [desc_]=?, [prix]=?, [quantity]=?, [image_url]=? WHERE [id_product]=?"
+                )->execute([$name, $desc, $prix, $quantity, $imageName, $id]);
+            } else {
+                $this->db->prepare(
+                    "UPDATE dbo.[product] SET [name]=?, [desc_]=?, [prix]=?, [quantity]=? WHERE [id_product]=?"
+                )->execute([$name, $desc, $prix, $quantity, $id]);
             }
 
-            $stmtL = $this->db->prepare(
-                "INSERT INTO dbo.[product_liscence]
-                ([id_product], [id_lisence])
-                VALUES (:pid, :lid)"
-            );
-
+            $this->db->prepare("DELETE FROM dbo.[product_liscence] WHERE [id_product] = ?")->execute([$id]);
             foreach ($lisenceIds as $lid) {
-                $stmtL->execute([
-                    ':pid' => $nextId,
-                    ':lid' => (int)$lid
-                ]);
+                $this->db->prepare("INSERT INTO dbo.[product_liscence] ([id_product], [id_lisence]) VALUES (?, ?)")
+                    ->execute([$id, (int)$lid]);
             }
 
-            $stmtS = $this->db->prepare(
-                "INSERT INTO dbo.[product_seller]
-                ([id_seller], [id_product])
-                VALUES (:sid, :pid)"
-            );
-
+            $this->db->prepare("DELETE FROM dbo.[product_seller] WHERE [id_product] = ?")->execute([$id]);
             foreach ($sellerIds as $sid) {
-                $stmtS->execute([
-                    ':sid' => (int)$sid,
-                    ':pid' => $nextId
-                ]);
+                $this->db->prepare("INSERT INTO dbo.[product_seller] ([id_seller], [id_product]) VALUES (?, ?)")
+                    ->execute([(int)$sid, $id]);
             }
 
             $this->db->commit();
-
-            return $nextId;
-
-        } catch (Throwable $e) {
-
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-
+        } catch (Exception $e) {
+            $this->db->rollBack();
             throw $e;
         }
+        return true;
+    }
+
+    public function delete(int $id): bool
+    {
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM dbo.[order_item] WHERE [id_product] = :id");
+        $stmt->execute([':id' => $id]);
+        if ((int)$stmt->fetchColumn() > 0) {
+            throw new RuntimeException("Impossible de supprimer : ce produit figure dans des commandes.");
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare("DELETE FROM dbo.[product_liscence] WHERE [id_product] = :id")->execute([':id' => $id]);
+            $this->db->prepare("DELETE FROM dbo.[product_seller] WHERE [id_product] = :id")->execute([':id' => $id]);
+            $this->db->prepare("DELETE FROM dbo.[review] WHERE [id_product] = :id")->execute([':id' => $id]);
+            $this->db->prepare("DELETE FROM dbo.[product] WHERE [id_product] = :id")->execute([':id' => $id]);
+            $this->db->commit();
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return true;
     }
 
     private function resolveImagePath(?string $image): string

@@ -104,11 +104,14 @@ BEGIN TRY
     /* ---------- 6. Licences ---------- */
     SET IDENTITY_INSERT dbo.[liscence] ON;
     INSERT INTO dbo.[liscence] ([id_lisence], [name], [desc_]) VALUES
-        (1, N'Personnelle 1 poste',      N'Usage privé, un seul ordinateur.'),
-        (2, N'Professionnelle 5 postes', N'Usage commercial jusqu''à 5 postes.'),
-        (3, N'Étudiante 1 an',           N'Sur justificatif, renouvelable.'),
-        (4, N'Éducation 30 postes',      N'Établissements scolaires.'),
-        (5, N'Entreprise illimitée',     N'Déploiement sans limite de postes.');
+        (1, N'Naruto',          N'Goodies inspirés de l''univers ninja de Konoha.'),
+        (2, N'One Piece',       N'L''équipage du Chapeau de Paille et sa chasse au trésor.'),
+        (3, N'Blade Runner',    N'Ambiance cyberpunk et dystopie futuriste.'),
+        (4, N'Cyberpunk 2077',  N'Night City : high-tech et low-life.'),
+        (5, N'Dragon Ball',     N'Saiyans, Dragon Balls et combats légendaires.'),
+        (6, N'Harry Potter',    N'Magie, Poudlard et créatures fantastiques.'),
+        (7, N'Star Wars',       N'Jedi, Sith et galaxie lointaine.'),
+        (8, N'Marvel',          N'Super-héros de l''univers Marvel.');
     SET IDENTITY_INSERT dbo.[liscence] OFF;
 
     /* ---------- 7. Avis ---------- */
@@ -136,14 +139,14 @@ BEGIN TRY
 
     /* ---------- 9. Produits / licences ---------- */
     INSERT INTO dbo.[product_liscence] ([id_product], [id_lisence]) VALUES
-        (1, 1), (1, 2), (1, 3), (1, 4),
-        (2, 1), (2, 2),
-        (3, 2), (3, 3), (3, 5),
-        (4, 1), (4, 2),
-        (5, 1), (5, 3),
-        (6, 2), (6, 5),
-        (7, 1), (7, 2),
-        (8, 1), (8, 2), (8, 5);
+        (1, 1), (1, 5),
+        (2, 2), (2, 6),
+        (3, 3), (3, 4),
+        (4, 7), (4, 8),
+        (5, 5), (5, 8),
+        (6, 1), (6, 4),
+        (7, 2), (7, 3), (7, 7),
+        (8, 6), (8, 8);
 
     /* ---------- 10. Commandes ---------- */
     /* total = somme des lignes (le trigger TR_order_item_total le contrôle
@@ -166,17 +169,17 @@ BEGIN TRY
     SET IDENTITY_INSERT dbo.[order_item] ON;
     INSERT INTO dbo.[order_item] ([id_order_item], [id_order], [id_product], [id_lisence], [quantity], [unit_price]) VALUES
         ( 1,  1, 1, 1, 1,  89.90),
-        ( 2,  2, 3, 5, 1, 199.00),
-        ( 3,  3, 4, 1, 1,  24.50),
+        ( 2,  2, 3, 3, 1, 199.00),
+        ( 3,  3, 4, 7, 1,  24.50),
         ( 4,  4, 2, 2, 2,  39.99),   -- quantité 2
-        ( 5,  5, 7, 1, 1,  29.99),
-        ( 6,  6, 1, 2, 1,  89.90),
-        ( 7,  7, 5, 1, 1,  59.00),
-        ( 8,  8, 8, 1, 1,  49.00),
-        ( 9,  9, 3, 2, 1, 249.00),   -- RÉACHAT du produit 3 par le client 3 : impossible en v1
+        ( 5,  5, 7, 2, 1,  29.99),
+        ( 6,  6, 1, 5, 1,  89.90),
+        ( 7,  7, 5, 8, 1,  59.00),
+        ( 8,  8, 8, 6, 1,  49.00),
+        ( 9,  9, 3, 4, 1, 249.00),   -- RÉACHAT du produit 3 par le client 3 : impossible en v1
         (10, 10, 1, 1, 1,  89.90),   -- commande multi-produits
-        (11, 10, 4, 2, 1,  24.50),
-        (12, 10, 7, 1, 1,  29.99);
+        (11, 10, 4, 8, 1,  24.50),
+        (12, 10, 7, 3, 1,  29.99);
     SET IDENTITY_INSERT dbo.[order_item] OFF;
 
     COMMIT TRANSACTION;

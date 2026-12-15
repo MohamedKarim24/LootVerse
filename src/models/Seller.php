@@ -21,4 +21,28 @@ class Seller {
             ':desc'  => $desc
         ]);
     }
+
+    public function update($id, $name, $email, $phone, $desc) {
+        $stmt = $this->db->prepare("UPDATE seller SET name = :name, email = :email, phone = :phone, desc_ = :desc WHERE id_seller = :id");
+        return $stmt->execute([
+            ':name'  => $name,
+            ':email' => $email,
+            ':phone' => $phone,
+            ':desc'  => $desc,
+            ':id'    => $id
+        ]);
+    }
+
+    public function delete($id) {
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare("DELETE FROM product_seller WHERE id_seller = :id")->execute([':id' => $id]);
+            $this->db->prepare("DELETE FROM seller WHERE id_seller = :id")->execute([':id' => $id]);
+            $this->db->commit();
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return true;
+    }
 }

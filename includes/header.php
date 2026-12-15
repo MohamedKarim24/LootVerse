@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../src/models/UserProduct.php';
+require_once __DIR__ . '/../src/models/Licence.php';
 
 $panierCount = 0;
 if (isset($_SESSION['user_id'])) {
@@ -10,9 +11,11 @@ if (isset($_SESSION['user_id'])) {
     $panierCount = array_sum($_SESSION['panier_temp']);
 }
 
-$activeUnivers = $_GET['univers'] ?? '';
-$activeType    = $_GET['type'] ?? '';
-$searchQuery   = $_GET['q'] ?? '';
+$activeLiscence = isset($_GET['liscence']) && (int)$_GET['liscence'] > 0 ? (int)$_GET['liscence'] : null;
+$activeType     = $_GET['type'] ?? '';
+$searchQuery    = $_GET['q'] ?? '';
+$navLicences    = (new Licence())->getAll();
+
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -42,6 +45,7 @@ $searchQuery   = $_GET['q'] ?? '';
                 <a href="<?= BASE_URL ?>/profil.php" class="btn-ghost">
                     <?= htmlspecialchars($_SESSION['first_name']) ?>
                 </a>
+                <a href="<?= BASE_URL ?>/deconnexion.php" class="btn-ghost">Déconnexion</a>
             <?php else: ?>
                 <a href="<?= BASE_URL ?>/connexion.php" class="btn-ghost">Connexion</a>
             <?php endif; ?>
@@ -53,17 +57,27 @@ $searchQuery   = $_GET['q'] ?? '';
         </div>
     </div>
 
+    <?php if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'catalogue.php'): ?>
     <div class="nav-filters">
         <div class="filters-inner container">
-            <a href="<?= BASE_URL ?>/catalogue.php" class="filter-pill <?= ($activeUnivers === '' && $activeType === '') ? 'active' : '' ?>">Tout</a>
-            <a href="<?= BASE_URL ?>/catalogue.php?univers=anime" class="filter-pill <?= $activeUnivers === 'anime' ? 'active' : '' ?>">Animé</a>
-            <a href="<?= BASE_URL ?>/catalogue.php?univers=cinema" class="filter-pill <?= $activeUnivers === 'cinema' ? 'active' : '' ?>">Cinéma</a>
-            <a href="<?= BASE_URL ?>/catalogue.php?univers=series" class="filter-pill <?= $activeUnivers === 'series' ? 'active' : '' ?>">Séries</a>
-            <a href="<?= BASE_URL ?>/catalogue.php?type=mug" class="filter-pill cyan <?= $activeType === 'mug' ? 'active' : '' ?>">Mugs</a>
-            <a href="<?= BASE_URL ?>/catalogue.php?type=figurine" class="filter-pill cyan <?= $activeType === 'figurine' ? 'active' : '' ?>">Figurines</a>
-            <a href="<?= BASE_URL ?>/catalogue.php?type=poster" class="filter-pill cyan <?= $activeType === 'poster' ? 'active' : '' ?>">Posters</a>
-            <a href="<?= BASE_URL ?>/catalogue.php?type=accessoire" class="filter-pill cyan <?= $activeType === 'accessoire' ? 'active' : '' ?>">Accessoires</a>
+            <form action="<?= BASE_URL ?>/catalogue.php" method="GET">
+                <?php if ($searchQuery !== ''): ?>
+                    <input type="hidden" name="q" value="<?= htmlspecialchars($searchQuery) ?>">
+                <?php endif; ?>
+                <?php if ($activeType !== ''): ?>
+                    <input type="hidden" name="type" value="<?= htmlspecialchars($activeType) ?>">
+                <?php endif; ?>
+                <select name="liscence" class="filter-pill" onchange="this.form.submit()">
+                    <option value="">Toutes les licences</option>
+                    <?php foreach ($navLicences as $navLic): ?>
+                        <option value="<?= (int)$navLic['id_lisence'] ?>" <?= $activeLiscence === (int)$navLic['id_lisence'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($navLic['name']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </form>
         </div>
     </div>
+    <?php endif; ?>
 </header>
 <main class="container">

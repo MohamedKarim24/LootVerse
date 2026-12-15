@@ -97,7 +97,7 @@ GO
 
 CREATE TABLE dbo.[role] (
    [id_role]   INT IDENTITY(1,1) NOT NULL,
-   [role_name] VARCHAR(255)      NOT NULL,
+   [role_name] NVARCHAR(255)     NOT NULL,
    CONSTRAINT [PK_role] PRIMARY KEY ([id_role]),
    CONSTRAINT [UQ_role_name] UNIQUE ([role_name])
 );
@@ -105,10 +105,10 @@ GO
 
 CREATE TABLE dbo.[seller] (
    [id_seller] INT IDENTITY(1,1) NOT NULL,
-   [name]      VARCHAR(255) NOT NULL,
-   [email]     VARCHAR(255) NOT NULL,
-   [phone]     VARCHAR(255) NOT NULL,
-   [desc_]     VARCHAR(255) NULL,
+   [name]      NVARCHAR(255) NOT NULL,
+   [email]     NVARCHAR(255) NOT NULL,
+   [phone]     NVARCHAR(255) NOT NULL,
+   [desc_]     NVARCHAR(255) NULL,
    CONSTRAINT [PK_seller] PRIMARY KEY ([id_seller]),
    CONSTRAINT [UQ_seller_email] UNIQUE ([email])
 );
@@ -116,14 +116,14 @@ GO
 
 CREATE TABLE dbo.[product] (
    [id_product] INT IDENTITY(1,1) NOT NULL,
-   [name]       VARCHAR(255)  NOT NULL,
-   [desc_]      VARCHAR(255)  NULL,
+   [name]       NVARCHAR(255) NOT NULL,
+   [desc_]      NVARCHAR(255) NULL,
    [note]       DECIMAL(15,1) NULL,
    [prix]       DECIMAL(15,2) NOT NULL,
    [quantity]   INT           NOT NULL CONSTRAINT [DF_product_quantity] DEFAULT (0),
    [is_active]  BIT           NOT NULL CONSTRAINT [DF_product_is_active] DEFAULT (1),
    [created_at] DATETIME2(0)  NOT NULL CONSTRAINT [DF_product_created_at] DEFAULT (SYSDATETIME()),
-   [image_url]  VARCHAR(255)  NOT NULL,
+   [image_url]  NVARCHAR(255) NOT NULL,
    CONSTRAINT [PK_product] PRIMARY KEY ([id_product]),
    CONSTRAINT [CK_product_prix]     CHECK ([prix] >= 0),
    CONSTRAINT [CK_product_note]     CHECK ([note] IS NULL OR ([note] >= 0 AND [note] <= 5)),
@@ -133,8 +133,8 @@ GO
 
 CREATE TABLE dbo.[liscence] (
    [id_lisence] INT IDENTITY(1,1) NOT NULL,
-   [name]       VARCHAR(255) NOT NULL,
-   [desc_]      VARCHAR(255) NULL,
+   [name]       NVARCHAR(255) NOT NULL,
+   [desc_]      NVARCHAR(255) NULL,
    CONSTRAINT [PK_liscence] PRIMARY KEY ([id_lisence])
 );
 GO
@@ -143,9 +143,9 @@ GO
 
 CREATE TABLE dbo.[user_] (
    [id_user]    INT IDENTITY(1,1) NOT NULL,
-   [last_name]  VARCHAR(255) NOT NULL,
-   [first_name] VARCHAR(255) NOT NULL,
-   [email]      VARCHAR(255) NOT NULL,
+   [last_name]  NVARCHAR(255) NOT NULL,
+   [first_name] NVARCHAR(255) NOT NULL,
+   [email]      NVARCHAR(255) NOT NULL,
    [mdp]        VARCHAR(255) NOT NULL,
    [id_role]    INT          NOT NULL,
    CONSTRAINT [PK_user_] PRIMARY KEY ([id_user]),
@@ -204,7 +204,7 @@ CREATE TABLE dbo.[orders] (
    [status]      VARCHAR(20)   NOT NULL CONSTRAINT [DF_orders_status] DEFAULT ('pending'),
    [total]       DECIMAL(15,2) NOT NULL CONSTRAINT [DF_orders_total] DEFAULT (0),
    [paid_at]     DATETIME2(0)  NULL,
-   [payment_ref] VARCHAR(100)  NULL,
+   [payment_ref] NVARCHAR(100) NULL,
    CONSTRAINT [PK_orders] PRIMARY KEY ([id_order]),
    CONSTRAINT [FK_orders_user] FOREIGN KEY ([id_user]) REFERENCES dbo.[user_] ([id_user]),
    CONSTRAINT [CK_orders_status] CHECK ([status] IN ('pending', 'paid', 'refunded', 'cancelled')),

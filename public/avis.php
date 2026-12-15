@@ -10,8 +10,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $value     = (int)($_POST['value_'] ?? 0);
 
     if ($idProduct > 0 && $value >= 1 && $value <= 5) {
-        $reviewModel = new Review();
-        $reviewModel->addReview($value, $_SESSION['user_id'], $idProduct);
+        try {
+            $reviewModel = new Review();
+            $reviewModel->addReview($value, $_SESSION['user_id'], $idProduct);
+        } catch (Throwable $e) {
+            // erreur ignorée : on revient sur la fiche produit
+        }
     }
     header("Location: produit.php?id=$idProduct");
     exit;

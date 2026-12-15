@@ -11,15 +11,19 @@
 
    Contenu :
      1. dbo.fn_total_commande        -> totalCommande()
-     2. dbo.sp_ajouter_produit       -> ajouterProduit()
+     2. dbo.sp_ajouter_produit       -> Product::create()
      3. dbo.sp_passer_commande       -> passerCommande()
-     4. dbo.sp_payer_commande
+     4. dbo.sp_payer_commande        -> UserProduct::checkout()
      5. dbo.sp_annuler_commande
      6. dbo.sp_export_commandes_csv  -> export CSV
      7. dbo.sp_produits_par_liscence -> CURSEUR (catégorie = licence)
-     8. TR_order_item_stock_insert   -> stock décrémenté
-     9. TR_order_item_stock_delete   -> stock rendu
-    10. TR_order_item_total          -> orders.total toujours juste
+     8. dbo.sp_ajouter_panier        -> UserProduct::addToCart()
+     9. dbo.sp_retirer_panier        -> UserProduct::removeFromCart()
+    10. dbo.sp_enregistrer_avis      -> Review::addReview()
+    11. dbo.sp_inscrire_utilisateur  -> User::register()
+    12. TR_order_item_stock_insert   -> stock décrémenté
+    13. TR_order_item_stock_delete   -> stock rendu
+    14. TR_order_item_total          -> orders.total toujours juste
    ========================================================= */
 
 -- USE [lootverse];
@@ -69,12 +73,13 @@ IF OBJECT_ID(N'dbo.sp_ajouter_produit', N'P') IS NOT NULL
     DROP PROCEDURE dbo.sp_ajouter_produit;
 GO
 CREATE PROCEDURE dbo.sp_ajouter_produit
-    @name       VARCHAR(255),
+    @name       NVARCHAR(255),
     @prix       DECIMAL(15,2),
-    @quantity   INT          = 0,
-    @desc_      VARCHAR(255) = NULL,
-    @id_seller  INT          = NULL,
-    @id_lisence INT          = NULL,
+    @quantity   INT           = 0,
+    @desc_      NVARCHAR(255) = NULL,
+    @id_seller  INT           = NULL,
+    @id_lisence INT           = NULL,
+    @image_url  NVARCHAR(255) = NULL,
     @id_product INT          = NULL OUTPUT
 AS
 BEGIN
@@ -113,8 +118,8 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
 
-        INSERT INTO dbo.[product] ([name], [desc_], [prix], [quantity])
-        VALUES (@name, @desc_, @prix, @quantity);
+        INSERT INTO dbo.[product] ([name], [desc_], [prix], [quantity], [image_url])
+        VALUES (@name, @desc_, @prix, @quantity, ISNULL(NULLIF(LTRIM(RTRIM(@image_url)), ''), 'default-product.jpg'));
 
         SET @id_product = CAST(SCOPE_IDENTITY() AS INT);
 
@@ -251,7 +256,7 @@ IF OBJECT_ID(N'dbo.sp_payer_commande', N'P') IS NOT NULL
 GO
 CREATE PROCEDURE dbo.sp_payer_commande
     @id_order    INT,
-    @payment_ref VARCHAR(100) = NULL
+    @payment_ref NVARCHAR(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -406,34 +411,270 @@ BEGIN
         [num]        INT IDENTITY(1,1),
         [id_product] INT,
         [name]       VARCHAR(255),
+        [desc_]      VARCHAR(255),
+        [note]       DECIMAL(15,1),
         [prix]       DECIMAL(15,2),
-        [quantity]   INT
+        [quantity]   INT,
+        [image_url]  VARCHAR(255)
     );
 
-    DECLARE @id_product INT, @name VARCHAR(255), @prix DECIMAL(15,2), @quantity INT;
+    DECLARE @id_product INT, @name VARCHAR(255), @desc_ VARCHAR(255),
+            @note DECIMAL(15,1), @prix DECIMAL(15,2), @quantity INT, @image_url VARCHAR(255);
 
     DECLARE cur_produits CURSOR LOCAL FAST_FORWARD FOR
-        SELECT p.[id_product], p.[name], p.[prix], p.[quantity]
+        SELECT p.[id_product], p.[name], p.[desc_], p.[note], p.[prix], p.[quantity], p.[image_url]
         FROM dbo.[product] p
         JOIN dbo.[product_liscence] pl ON pl.[id_product] = p.[id_product]
         WHERE pl.[id_lisence] = @id_lisence
+          AND p.[is_active] = 1
         ORDER BY p.[name];
 
     OPEN cur_produits;
 
-    FETCH NEXT FROM cur_produits INTO @id_product, @name, @prix, @quantity;
+    FETCH NEXT FROM cur_produits INTO @id_product, @name, @desc_, @note, @prix, @quantity, @image_url;
     WHILE @@FETCH_STATUS = 0
     BEGIN
-        INSERT INTO @res ([id_product], [name], [prix], [quantity])
-        VALUES (@id_product, @name, @prix, @quantity);
+        INSERT INTO @res ([id_product], [name], [desc_], [note], [prix], [quantity], [image_url])
+        VALUES (@id_product, @name, @desc_, @note, @prix, @quantity, @image_url);
 
-        FETCH NEXT FROM cur_produits INTO @id_product, @name, @prix, @quantity;
+        FETCH NEXT FROM cur_produits INTO @id_product, @name, @desc_, @note, @prix, @quantity, @image_url;
     END
 
     CLOSE cur_produits;
     DEALLOCATE cur_produits;
 
-    SELECT [id_product], [name], [prix], [quantity] FROM @res ORDER BY [num];
+    SELECT [id_product], [name], [desc_], [note], [prix], [quantity], [image_url]
+    FROM @res ORDER BY [num];
+END;
+GO
+
+/* =========================================================
+   7 bis. sp_ajouter_panier : ajoute un produit au panier
+      Le panier = la commande 'pending' du client.
+      Le trigger de stock décrémente product.quantity,
+      le trigger de total recalcule orders.total.
+   ========================================================= */
+IF OBJECT_ID(N'dbo.sp_ajouter_panier', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.sp_ajouter_panier;
+GO
+CREATE PROCEDURE dbo.sp_ajouter_panier
+    @id_user    INT,
+    @id_product INT,
+    @quantity   INT = 1,
+    @id_order   INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @stock INT, @active BIT, @prix DECIMAL(15,2), @deja INT, @newQte INT;
+
+    IF @quantity IS NULL OR @quantity <= 0
+    BEGIN
+        RAISERROR(N'Quantité invalide.', 16, 1);
+        RETURN;
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.[user_] WHERE [id_user] = @id_user)
+    BEGIN
+        RAISERROR(N'Client inconnu.', 16, 1);
+        RETURN;
+    END
+
+    SELECT @stock = [quantity], @active = [is_active], @prix = [prix]
+    FROM dbo.[product] WHERE [id_product] = @id_product;
+
+    IF @stock IS NULL
+    BEGIN
+        RAISERROR(N'Produit inconnu.', 16, 1);
+        RETURN;
+    END
+
+    IF @active = 0
+    BEGIN
+        RAISERROR(N'Ce produit n''est plus en vente.', 16, 1);
+        RETURN;
+    END
+
+    SELECT TOP 1 @id_order = [id_order]
+    FROM dbo.[orders]
+    WHERE [id_user] = @id_user AND [status] = 'pending'
+    ORDER BY [id_order] DESC;
+
+    IF @id_order IS NULL
+    BEGIN
+        INSERT INTO dbo.[orders] ([id_user], [status], [total])
+        VALUES (@id_user, 'pending', 0);
+        SET @id_order = CAST(SCOPE_IDENTITY() AS INT);
+    END
+
+    SELECT @deja = ISNULL(SUM([quantity]), 0)
+    FROM dbo.[order_item]
+    WHERE [id_order] = @id_order AND [id_product] = @id_product;
+
+    /* le stock affiché est déjà diminué des articles du panier */
+    IF @quantity > @stock + @deja
+    BEGIN
+        RAISERROR(N'Stock insuffisant.', 16, 1);
+        RETURN;
+    END
+
+    SET @newQte = @deja + @quantity;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        /* l'ancienne ligne est retirée : le trigger rend son stock */
+        IF @deja > 0
+            DELETE FROM dbo.[order_item]
+            WHERE [id_order] = @id_order AND [id_product] = @id_product;
+
+        INSERT INTO dbo.[order_item] ([id_order], [id_product], [id_lisence], [quantity], [unit_price])
+        VALUES (@id_order, @id_product, NULL, @newQte, @prix);
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* =========================================================
+   7 ter. sp_retirer_panier : retire un produit du panier
+      Le trigger de suppression rend le stock.
+   ========================================================= */
+IF OBJECT_ID(N'dbo.sp_retirer_panier', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.sp_retirer_panier;
+GO
+CREATE PROCEDURE dbo.sp_retirer_panier
+    @id_user    INT,
+    @id_product INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @id_order INT;
+
+    SELECT TOP 1 @id_order = [id_order]
+    FROM dbo.[orders]
+    WHERE [id_user] = @id_user AND [status] = 'pending'
+    ORDER BY [id_order] DESC;
+
+    IF @id_order IS NULL
+        RETURN;
+
+    DELETE FROM dbo.[order_item]
+    WHERE [id_order] = @id_order AND [id_product] = @id_product;
+END;
+GO
+
+/* =========================================================
+   7 quater. sp_enregistrer_avis : ajoute ou met à jour
+      l'avis d'un client, puis recalcule product.note.
+   ========================================================= */
+IF OBJECT_ID(N'dbo.sp_enregistrer_avis', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.sp_enregistrer_avis;
+GO
+CREATE PROCEDURE dbo.sp_enregistrer_avis
+    @value_     DECIMAL(15,1),
+    @id_user    INT,
+    @id_product INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @value_ IS NULL OR @value_ < 1 OR @value_ > 5
+    BEGIN
+        RAISERROR(N'La note doit être comprise entre 1 et 5.', 16, 1);
+        RETURN;
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.[user_] WHERE [id_user] = @id_user)
+    BEGIN
+        RAISERROR(N'Utilisateur inconnu.', 16, 1);
+        RETURN;
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.[product] WHERE [id_product] = @id_product)
+    BEGIN
+        RAISERROR(N'Produit inconnu.', 16, 1);
+        RETURN;
+    END
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF EXISTS (SELECT 1 FROM dbo.[review]
+                   WHERE [id_user] = @id_user AND [id_product] = @id_product)
+            UPDATE dbo.[review]
+            SET [value_] = @value_, [created_at] = SYSDATETIME()
+            WHERE [id_user] = @id_user AND [id_product] = @id_product;
+        ELSE
+            INSERT INTO dbo.[review] ([value_], [id_user], [id_product])
+            VALUES (@value_, @id_user, @id_product);
+
+        UPDATE dbo.[product]
+        SET [note] = (
+            SELECT CAST(AVG(CAST([value_] AS DECIMAL(3,2))) AS DECIMAL(15,1))
+            FROM dbo.[review] WHERE [id_product] = @id_product
+        )
+        WHERE [id_product] = @id_product;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+/* =========================================================
+   7 quinquies. sp_inscrire_utilisateur : crée un compte
+      (mot de passe déjà haché en bcrypt par PHP).
+   ========================================================= */
+IF OBJECT_ID(N'dbo.sp_inscrire_utilisateur', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.sp_inscrire_utilisateur;
+GO
+CREATE PROCEDURE dbo.sp_inscrire_utilisateur
+    @last_name  NVARCHAR(255),
+    @first_name NVARCHAR(255),
+    @email      NVARCHAR(255),
+    @mdp        VARCHAR(255),
+    @id_role    INT = 3,
+    @id_user    INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SET @email = LTRIM(RTRIM(@email));
+
+    IF @last_name IS NULL OR LTRIM(RTRIM(@last_name)) = ''
+       OR @first_name IS NULL OR LTRIM(RTRIM(@first_name)) = ''
+       OR @email IS NULL OR @email = ''
+       OR @mdp IS NULL OR @mdp = ''
+    BEGIN
+        RAISERROR(N'Tous les champs sont obligatoires.', 16, 1);
+        RETURN;
+    END
+
+    IF EXISTS (SELECT 1 FROM dbo.[user_] WHERE [email] = @email)
+    BEGIN
+        RAISERROR(N'Cet email est déjà utilisé.', 16, 1);
+        RETURN;
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.[role] WHERE [id_role] = @id_role)
+    BEGIN
+        RAISERROR(N'Rôle inconnu.', 16, 1);
+        RETURN;
+    END
+
+    INSERT INTO dbo.[user_] ([last_name], [first_name], [email], [mdp], [id_role])
+    VALUES (@last_name, @first_name, @email, @mdp, @id_role);
+
+    SET @id_user = CAST(SCOPE_IDENTITY() AS INT);
 END;
 GO
 
@@ -543,7 +784,8 @@ SELECT o.[name], o.[type_desc]
 FROM sys.objects o
 WHERE o.[name] IN ('fn_total_commande', 'sp_ajouter_produit', 'sp_passer_commande',
                    'sp_payer_commande', 'sp_annuler_commande', 'sp_export_commandes_csv',
-                   'sp_produits_par_liscence', 'TR_order_item_stock_insert',
-                   'TR_order_item_stock_delete', 'TR_order_item_total')
+                   'sp_produits_par_liscence', 'sp_ajouter_panier', 'sp_retirer_panier',
+                   'sp_enregistrer_avis', 'sp_inscrire_utilisateur',
+                   'TR_order_item_stock_insert', 'TR_order_item_stock_delete', 'TR_order_item_total')
 ORDER BY o.[type_desc], o.[name];
 GO

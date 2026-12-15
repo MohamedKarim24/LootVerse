@@ -9,7 +9,7 @@ $message = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['login'])) {
-        $user = $userModel->login($_POST['email'], $_POST['password']);
+        $user = $userModel->login(trim($_POST['email'] ?? ''), $_POST['password'] ?? '');
         if ($user) {
             $_SESSION['user_id']    = $user['id_user'];
             $_SESSION['first_name'] = $user['first_name'];
@@ -31,8 +31,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = "Email ou mot de passe incorrect.";
         }
     } elseif (isset($_POST['register'])) {
-        if ($userModel->register($_POST['last_name'], $_POST['first_name'], $_POST['email'], $_POST['password'], 2)) {
-            $message = "Compte créé avec succès ! Vous pouvez vous connecter.";
+        $lastName  = trim($_POST['last_name'] ?? '');
+        $firstName = trim($_POST['first_name'] ?? '');
+        $email     = trim($_POST['email'] ?? '');
+        $password  = $_POST['password'] ?? '';
+
+        if ($lastName === '' || $firstName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $message = "Veuillez saisir un nom, un prénom et un email valide.";
+        } elseif (strlen($password) < 6) {
+            $message = "Le mot de passe doit contenir au moins 6 caractères.";
+        } else {
+            try {
+                if ($userModel->register($lastName, $firstName, $email, $password, 3)) {
+                    $message = "Compte créé avec succès ! Vous pouvez vous connecter.";
+                }
+            } catch (Throwable $e) {
+                $message = $e->getMessage();
+            }
         }
     }
 }

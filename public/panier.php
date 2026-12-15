@@ -9,25 +9,30 @@ $upModel = new UserProduct();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     header('Content-Type: application/json');
     $idProduct = (int)($_POST['id'] ?? 0);
+    $count = 0;
 
-    if (isset($_SESSION['user_id'])) {
-        if ($_POST['action'] === 'add' && $idProduct > 0) {
-            $upModel->addToCart($_SESSION['user_id'], $idProduct, 1);
-        } elseif ($_POST['action'] === 'remove' && $idProduct > 0) {
-            $upModel->removeFromCart($_SESSION['user_id'], $idProduct);
+    try {
+        if (isset($_SESSION['user_id'])) {
+            if ($_POST['action'] === 'add' && $idProduct > 0) {
+                $upModel->addToCart($_SESSION['user_id'], $idProduct, 1);
+            } elseif ($_POST['action'] === 'remove' && $idProduct > 0) {
+                $upModel->removeFromCart($_SESSION['user_id'], $idProduct);
+            }
+            $count = $upModel->countCartItems($_SESSION['user_id']);
+        } else {
+            if (!isset($_SESSION['panier_temp'])) $_SESSION['panier_temp'] = [];
+            if ($_POST['action'] === 'add' && $idProduct > 0) {
+                $_SESSION['panier_temp'][$idProduct] = ($_SESSION['panier_temp'][$idProduct] ?? 0) + 1;
+            } elseif ($_POST['action'] === 'remove' && isset($_SESSION['panier_temp'][$idProduct])) {
+                unset($_SESSION['panier_temp'][$idProduct]);
+            }
+            $count = array_sum($_SESSION['panier_temp']);
         }
-        $count = $upModel->countCartItems($_SESSION['user_id']);
-    } else {
-        if (!isset($_SESSION['panier_temp'])) $_SESSION['panier_temp'] = [];
-        if ($_POST['action'] === 'add' && $idProduct > 0) {
-            $_SESSION['panier_temp'][$idProduct] = ($_SESSION['panier_temp'][$idProduct] ?? 0) + 1;
-        } elseif ($_POST['action'] === 'remove' && isset($_SESSION['panier_temp'][$idProduct])) {
-            unset($_SESSION['panier_temp'][$idProduct]);
-        }
-        $count = array_sum($_SESSION['panier_temp']);
+
+        echo json_encode(['success' => true, 'count' => $count]);
+    } catch (Throwable $e) {
+        echo json_encode(['success' => false, 'error' => $e->getMessage(), 'count' => $count]);
     }
-
-    echo json_encode(['success' => true, 'count' => $count]);
     exit;
 }
 
@@ -43,6 +48,7 @@ if (isset($_SESSION['user_id'])) {
         $art['sous_total'] = $art['prix'] * $art['quantite'];
         $total += $art['sous_total'];
     }
+    unset($art);
 } elseif (!empty($_SESSION['panier_temp'])) {
     $productModel = new Product();
     foreach ($_SESSION['panier_temp'] as $pid => $qte) {
@@ -68,6 +74,7 @@ if (isset($_SESSION['user_id'])) {
                 <th>Prix unitaire</th>
                 <th>Quantité</th>
                 <th>Sous-total</th>
+                <th>Action</th>
             </tr>
         </thead>
         <tbody>
@@ -77,6 +84,9 @@ if (isset($_SESSION['user_id'])) {
                     <td><?= number_format($item['prix'], 2, ',', ' ') ?> €</td>
                     <td><?= $item['quantite'] ?></td>
                     <td><?= number_format($item['sous_total'], 2, ',', ' ') ?> €</td>
+                    <td>
+                        <button type="button" class="btn-primary btn-remove-cart" data-id="<?= (int)$item['id_product'] ?>">Supprimer</button>
+                    </td>
                 </tr>
             <?php endforeach; ?>
         </tbody>

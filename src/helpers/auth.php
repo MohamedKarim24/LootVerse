@@ -4,7 +4,8 @@ function isLoggedIn() {
 }
 
 function isAdmin() {
-    return isset($_SESSION['role_name']) && $_SESSION['role_name'] === 'admin';
+    return isset($_SESSION['role_name'])
+        && in_array(strtolower($_SESSION['role_name']), ['admin', 'administrateur'], true);
 }
 
 function requireLogin() {

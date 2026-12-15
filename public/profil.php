@@ -16,6 +16,8 @@ $achats  = $upModel->getPurchaseHistory($_SESSION['user_id']);
     <p><a href="admin/index.php" class="btn-primary">Accéder au panneau d'administration</a></p>
 <?php endif; ?>
 
+<p><a href="deconnexion.php" class="btn-secondary">Se déconnecter</a></p>
+
 <h2>Historique de mes achats</h2>
 <?php if (empty($achats)): ?>
     <p>Vous n'avez pas encore effectué d'achat.</p>

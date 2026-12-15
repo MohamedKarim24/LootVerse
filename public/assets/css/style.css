@@ -400,6 +400,41 @@ main.container {
     transform: scale(1.07);
 }
 
+/* CATALOGUE */
+
+.catalogue-header {
+    margin-bottom: 26px;
+}
+
+.catalogue-header h1 {
+    margin-bottom: 14px;
+}
+
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.filter-btn {
+    padding: 7px 17px;
+    background: #1b1e27;
+    border: 1px solid var(--border);
+    border-radius: 30px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: 0.2s;
+}
+
+.filter-btn:hover,
+.filter-btn.active {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+}
+
 /* PRODUITS */
 
 .product-grid {

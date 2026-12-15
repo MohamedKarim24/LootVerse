@@ -18,7 +18,7 @@ requireAdmin();
             <a href="produits.php">Produits</a>
             <a href="licences.php">Licences</a>
             <a href="vendeurs.php">Vendeurs</a>
-            <a href="utilisateurs.php">Utilisateurs</a>
+            <a href="utilisateurs.php">Utilisateurs</a><a href="../deconnexion.php">Déconnexion</a>
             <a href="../index.php">Retour site</a>
         </nav>
     </header>
